@@ -1,0 +1,109 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Material lengths</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root{color-scheme:light dark}
+body{font:15px system-ui;max-width:800px;margin:2em auto;padding:0 1em}
+#drop{border:2px dashed gray;padding:2em;text-align:center;border-radius:8px}
+#drop.over{background:rgb(128 128 255/.2)}
+table{border-collapse:collapse;width:100%;margin-top:1em}
+td,th{border:1px solid gray;padding:4px 8px;text-align:right}
+td:first-child,th:first-child{text-align:left}
+</style>
+<div id="drop">Drop <b>materials.json</b> and <b>.csv</b> here (or click)<input id="f" type="file" multiple hidden></div>
+<p><a id="sample" href="#">Download sample materials.json</a></p>
+<div id="out"></div>
+<script>
+const files = {};
+const SAMPLE = [{ name: 'Virke 170x45', dimensions: '170x45', stockLengths: [2500], pricePerMeter: 25.25 },
+  { name: 'Virke 70x45', dimensions: '70x45', stockLengths: [2500, 3000, 3600, 4200, 4800], pricePerMeter: 25.25 }];
+const sample = document.getElementById('sample');
+sample.href = URL.createObjectURL(new Blob([JSON.stringify(SAMPLE, null, 2)], { type: 'application/json' }));
+sample.download = 'materials.json';
+const drop = document.getElementById('drop'), f = document.getElementById('f');
+drop.onclick = () => f.click();
+f.onchange = () => load(f.files);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); load(e.dataTransfer.files); };
+
+async function load(list) {
+  for (const file of list) {
+    const t = await file.text();
+    if (/\.json$/i.test(file.name)) files.json = JSON.parse(t);
+    else files.csv = t;
+  }
+  if (files.json && files.csv) render();
+}
+
+function parseCsv(t) {
+  return t.replace(/^\uFEFF/, '').trim().split(/\r?\n/).map(l => [...l.matchAll(/"([^"]*)"|([^,]+)/g)].map(m => m[1] ?? m[2]));
+}
+
+const toMm = s => {
+  const m = /(-?[\d.,]+)\s*(mm|cm|m|in|ft|'|")?/.exec(s);
+  const v = parseFloat(m[1].replace(',', '.'));
+  return v * ({ cm: 10, m: 1000, in: 25.4, '"': 25.4, ft: 304.8, "'": 304.8 }[m[2]] || 1);
+};
+
+function render() {
+  const rows = parseCsv(files.csv), head = rows[0];
+  const ix = ['LenX', 'LenY', 'LenZ'].map(k => head.indexOf(k));
+  const items = rows.slice(1).map(r => ({ name: r[0], len: ix.map(i => toMm(r[i])) }));
+  const tol = 0.5;
+  let grand = 0;
+  let html = '<table><tr><th>Material</th><th>Standardlängd</th><th>Antal</th><th>Total längd</th><th>Pris</th></tr>';
+  for (const mat of files.json) {
+    const [a, b] = mat.dimensions.toLowerCase().split('x').map(Number);
+    let total = 0, n = 0;
+    const lines = [];
+    for (const it of items) {
+      const L = it.len;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        if (i === j) continue;
+        const k = 3 - i - j;
+        if (Math.abs(L[i] - a) < tol && Math.abs(L[j] - b) < tol) {
+          // dedupe symmetric match when a===b or ambiguous: take first only
+          if (lines.length && lines[lines.length - 1].it === it) continue;
+          lines.push({ it, len: L[k] }); total += L[k]; n++;
+        }
+      }
+    }
+    const fmt = (v, d = 2) => v.toLocaleString('sv-SE', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const stocks = [...mat.stockLengths].sort((x, y) => x - y), stocks0 = stocks[0];
+    const buckets = {}, small = [];
+    for (const l of lines) {
+      const max = stocks.at(-1);
+      // longer than max stock: split into full max-length boards plus best-fit remainder
+      const full = Math.max(0, Math.ceil((l.len - tol) / max) - 1);
+      const rest = l.len - full * max;
+      const parts = Array(full).fill([max, max]).concat([[stocks.find(x => x >= rest - tol), rest]]);
+      for (const [stock, used] of parts) {
+        if (used < stocks[0] - tol) { small.push(used); continue; }
+        const key = stock / 1000;
+        (buckets[key] ??= { n: 0, sum: 0, stock }).n++;
+        buckets[key].sum += used;
+      }
+    }
+    // pack pieces shorter than the smallest stock together (first-fit decreasing)
+    const bins = [];
+    for (const len of small.sort((x, y) => y - x)) {
+      const bin = bins.find(b => b.used + len <= stocks0 + tol);
+      if (bin) bin.used += len; else bins.push({ used: len });
+    }
+    if (bins.length) {
+      const bk = buckets[stocks0 / 1000] ??= { n: 0, sum: 0, stock: stocks0 };
+      bk.n += bins.length;
+      bk.sum += small.reduce((x, y) => x + y, 0);
+    }
+    for (const key of Object.keys(buckets).sort((x, y) => x - y)) {
+      const bk = buckets[key];
+      const price = bk.n * bk.stock / 1000 * (mat.pricePerMeter ?? 0);
+      grand += price;
+      html += `<tr><td>${mat.name}</td><td>${fmt(+key, 1)} m</td><td>${bk.n}</td><td>${fmt(bk.n * bk.stock / 1000)} m</td><td>${fmt(price)} kr</td></tr>`;
+    }
+  }
+  document.getElementById('out').innerHTML = html + `<tr><th colspan="4">Totalt</th><th>${(grand).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kr</th></tr></table>`;
+}
+</script>

@@ -1,0 +1,31 @@
+[{
+    "name": "Virke 170x45",
+    "dimensions": "170x45",
+    "stockLengths": [3600,4200,4800,5400, 6000],
+    "pricePerMeter": 60.45
+}, {
+    "name": "Virke 95x45",
+    "dimensions": "95x45",
+    "stockLengths": [2500, 3000, 3600, 4200, 4800],
+    "pricePerMeter": 32.95
+}, {
+    "name": "Virke 70x45",
+    "dimensions": "70x45",
+    "stockLengths": [2500, 3000, 3600, 4200, 4800],
+    "pricePerMeter": 25.25
+}, {
+    "name": "Virke 45x45",
+    "dimensions": "45x45",
+    "stockLengths": [2500, 3000, 3600, 4200, 4800],
+    "pricePerMeter": 25.25
+}, {
+    "name": "Virke 195x45",
+    "dimensions": "195x45",
+    "stockLengths": [3600,4200,4800,6000],
+    "pricePerMeter": 65.95
+}, {
+    "name": "Virke 120x45",
+    "dimensions": "120x45",
+    "stockLengths": [2500],
+    "pricePerMeter": 25.25
+}]
